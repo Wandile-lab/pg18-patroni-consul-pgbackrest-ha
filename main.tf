@@ -1,4 +1,11 @@
 terraform {
+  backend "azurerm" {
+    resource_group_name  = "rg-pg18-patroni-lab"
+    storage_account_name = "wandilepatronitfstate"
+    container_name       = "tfstate"
+    key                  = "patroni-lab.tfstate"
+    use_azuread_auth     = true
+  }
   required_version = ">= 1.5.0"
 
   required_providers {
