@@ -1,0 +1,142 @@
+services:
+  consul-client-1:
+    image: hashicorp/consul:2.0.3
+    container_name: consul-client-1
+    hostname: consul-client-1
+    command:
+      - agent
+      - -node=consul-client-1
+      - -client=127.0.0.1
+      - -data-dir=/consul/data
+      - -retry-join=consul-1
+    volumes:
+      - consul-client1-data:/consul/data
+    networks:
+      consul-net:
+        aliases:
+          - pg-node-1
+    mem_limit: 64m
+    restart: unless-stopped
+
+  consul-client-2:
+    image: hashicorp/consul:2.0.3
+    container_name: consul-client-2
+    hostname: consul-client-2
+    command:
+      - agent
+      - -node=consul-client-2
+      - -client=127.0.0.1
+      - -data-dir=/consul/data
+      - -retry-join=consul-1
+    volumes:
+      - consul-client2-data:/consul/data
+    networks:
+      consul-net:
+        aliases:
+          - pg-node-2
+    mem_limit: 64m
+    restart: unless-stopped
+
+  consul-client-3:
+    image: hashicorp/consul:2.0.3
+    container_name: consul-client-3
+    hostname: consul-client-3
+    command:
+      - agent
+      - -node=consul-client-3
+      - -client=127.0.0.1
+      - -data-dir=/consul/data
+      - -retry-join=consul-1
+    volumes:
+      - consul-client3-data:/consul/data
+    networks:
+      consul-net:
+        aliases:
+          - pg-node-3
+    mem_limit: 64m
+    restart: unless-stopped
+
+  patroni-1:
+    image: patroni-postgres:18-4.1.5
+    container_name: patroni-1
+    network_mode: "service:consul-client-1"
+    depends_on:
+      - consul-client-1
+    environment:
+      PATRONI_NAME: pg-node-1
+      PATRONI_SCOPE: pg18-ha
+      PATRONI_CONSUL_HOST: 127.0.0.1:8500
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-node-1:5432
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-node-1:8008
+      PATRONI_SUPERUSER_USERNAME: postgres
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      PATRONI_REPLICATION_USERNAME: replicator
+      PATRONI_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD is required}
+      PATRONI_RESTAPI_USERNAME: patroni
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_REST_PASSWORD:?PATRONI_REST_PASSWORD is required}
+    volumes:
+      - pg1-data:/var/lib/postgresql/18/docker
+      - ./config/patroni/patroni.yml:/etc/patroni/patroni.yml:ro
+    mem_limit: 640m
+    restart: unless-stopped
+
+  patroni-2:
+    image: patroni-postgres:18-4.1.5
+    container_name: patroni-2
+    network_mode: "service:consul-client-2"
+    depends_on:
+      - consul-client-2
+    environment:
+      PATRONI_NAME: pg-node-2
+      PATRONI_SCOPE: pg18-ha
+      PATRONI_CONSUL_HOST: 127.0.0.1:8500
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-node-2:5432
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-node-2:8008
+      PATRONI_SUPERUSER_USERNAME: postgres
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      PATRONI_REPLICATION_USERNAME: replicator
+      PATRONI_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD is required}
+      PATRONI_RESTAPI_USERNAME: patroni
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_REST_PASSWORD:?PATRONI_REST_PASSWORD is required}
+    volumes:
+      - pg2-data:/var/lib/postgresql/18/docker
+      - ./config/patroni/patroni.yml:/etc/patroni/patroni.yml:ro
+    mem_limit: 640m
+    restart: unless-stopped
+
+  patroni-3:
+    image: patroni-postgres:18-4.1.5
+    container_name: patroni-3
+    network_mode: "service:consul-client-3"
+    depends_on:
+      - consul-client-3
+    environment:
+      PATRONI_NAME: pg-node-3
+      PATRONI_SCOPE: pg18-ha
+      PATRONI_CONSUL_HOST: 127.0.0.1:8500
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-node-3:5432
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-node-3:8008
+      PATRONI_SUPERUSER_USERNAME: postgres
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      PATRONI_REPLICATION_USERNAME: replicator
+      PATRONI_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD is required}
+      PATRONI_RESTAPI_USERNAME: patroni
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_REST_PASSWORD:?PATRONI_REST_PASSWORD is required}
+    volumes:
+      - pg3-data:/var/lib/postgresql/18/docker
+      - ./config/patroni/patroni.yml:/etc/patroni/patroni.yml:ro
+    mem_limit: 640m
+    restart: unless-stopped
+
+networks:
+  consul-net:
+    external: true
+    name: pg18-patroni-consul-pgbackrest-ha_consul-net
+
+volumes:
+  consul-client1-data:
+  consul-client2-data:
+  consul-client3-data:
+  pg1-data:
+  pg2-data:
+  pg3-data:
