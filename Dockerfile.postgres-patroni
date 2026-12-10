@@ -5,6 +5,7 @@ RUN apt-get update \
         python3 \
         python3-venv \
         ca-certificates \
+        pgbackrest \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python3 -m venv /opt/patroni \
