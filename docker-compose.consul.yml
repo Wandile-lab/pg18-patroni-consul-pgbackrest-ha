@@ -1,0 +1,65 @@
+services:
+  consul-1:
+    image: hashicorp/consul:2.0.3
+    container_name: consul-1
+    hostname: consul-1
+    command:
+      - agent
+      - -server
+      - -node=consul-1
+      - -bootstrap-expect=3
+      - -client=0.0.0.0
+      - -data-dir=/consul/data
+      - -retry-join=consul-2
+    ports:
+      - "127.0.0.1:8500:8500"
+    volumes:
+      - consul1-data:/consul/data
+    networks:
+      - consul-net
+    restart: unless-stopped
+
+  consul-2:
+    image: hashicorp/consul:2.0.3
+    container_name: consul-2
+    hostname: consul-2
+    command:
+      - agent
+      - -server
+      - -node=consul-2
+      - -bootstrap-expect=3
+      - -client=0.0.0.0
+      - -data-dir=/consul/data
+      - -retry-join=consul-1
+    volumes:
+      - consul2-data:/consul/data
+    networks:
+      - consul-net
+    restart: unless-stopped
+
+  consul-3:
+    image: hashicorp/consul:2.0.3
+    container_name: consul-3
+    hostname: consul-3
+    command:
+      - agent
+      - -server
+      - -node=consul-3
+      - -bootstrap-expect=3
+      - -client=0.0.0.0
+      - -data-dir=/consul/data
+      - -retry-join=consul-1
+    volumes:
+      - consul3-data:/consul/data
+    networks:
+      - consul-net
+    restart: unless-stopped
+
+networks:
+  consul-net:
+    driver: bridge
+
+volumes:
+  consul1-data:
+  consul2-data:
+  consul3-data:
