@@ -77,6 +77,8 @@ services:
     volumes:
       - pg1-data:/var/lib/postgresql/18/docker
       - ./config/patroni/patroni.yml:/etc/patroni/patroni.yml:ro
+      - pgbackrest-repo:/var/lib/pgbackrest
+      - ./config/pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
     mem_limit: 640m
     restart: unless-stopped
 
@@ -101,6 +103,8 @@ services:
     volumes:
       - pg2-data:/var/lib/postgresql/18/docker
       - ./config/patroni/patroni.yml:/etc/patroni/patroni.yml:ro
+      - pgbackrest-repo:/var/lib/pgbackrest
+      - ./config/pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
     mem_limit: 640m
     restart: unless-stopped
 
@@ -125,7 +129,26 @@ services:
     volumes:
       - pg3-data:/var/lib/postgresql/18/docker
       - ./config/patroni/patroni.yml:/etc/patroni/patroni.yml:ro
+      - pgbackrest-repo:/var/lib/pgbackrest
+      - ./config/pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
     mem_limit: 640m
+    restart: unless-stopped
+
+  haproxy:
+    image: haproxy:3.2
+    container_name: haproxy
+    hostname: haproxy
+    depends_on:
+      - patroni-1
+      - patroni-2
+      - patroni-3
+    ports:
+      - "127.0.0.1:5000:5000"
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - ./config/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      - consul-net
     restart: unless-stopped
 
 networks:
@@ -140,3 +163,5 @@ volumes:
   pg1-data:
   pg2-data:
   pg3-data:
+  pgbackrest-repo:
+    external: true
