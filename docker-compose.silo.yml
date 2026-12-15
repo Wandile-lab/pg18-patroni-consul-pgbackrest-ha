@@ -1,0 +1,29 @@
+services:
+  silo:
+    image: docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    container_name: silo
+    hostname: silo
+    command:
+      - server
+      - /data
+      - --console-address
+      - ":9001"
+      - --certs-dir
+      - /etc/silo/certs
+    environment:
+      MINIO_ROOT_USER: ${SILO_ROOT_USER:?SILO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${SILO_ROOT_PASSWORD:?SILO_ROOT_PASSWORD is required}
+    volumes:
+      - silo-data:/data
+      - ./config/silo/certs:/etc/silo/certs:ro
+    networks:
+      - silo-net
+    restart: unless-stopped
+
+networks:
+  silo-net:
+    external: true
+    name: pg18-patroni-consul-pgbackrest-ha_consul-net
+
+volumes:
+  silo-data:

@@ -10,3 +10,7 @@ crash.log
 .env
 .env.*
 !.env.example
+
+# Silo TLS private keys and CA signing material
+/config/silo/ca/
+/config/silo/certs/private.key
