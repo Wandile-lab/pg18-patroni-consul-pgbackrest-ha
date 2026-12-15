@@ -74,11 +74,14 @@ services:
       PATRONI_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD is required}
       PATRONI_RESTAPI_USERNAME: patroni
       PATRONI_RESTAPI_PASSWORD: ${PATRONI_REST_PASSWORD:?PATRONI_REST_PASSWORD is required}
+      PGBACKREST_REPO2_S3_KEY: ${SILO_PGBACKREST_ACCESS_KEY:?SILO_PGBACKREST_ACCESS_KEY is required}
+      PGBACKREST_REPO2_S3_KEY_SECRET: ${SILO_PGBACKREST_SECRET_KEY:?SILO_PGBACKREST_SECRET_KEY is required}
     volumes:
       - pg1-data:/var/lib/postgresql/18/docker
       - ./config/patroni/patroni.yml:/etc/patroni/patroni.yml:ro
       - pgbackrest-repo:/var/lib/pgbackrest
       - ./config/pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ./config/silo/certs/CAs:/etc/pgbackrest/certs:ro
     mem_limit: 640m
     restart: unless-stopped
 
@@ -100,11 +103,14 @@ services:
       PATRONI_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD is required}
       PATRONI_RESTAPI_USERNAME: patroni
       PATRONI_RESTAPI_PASSWORD: ${PATRONI_REST_PASSWORD:?PATRONI_REST_PASSWORD is required}
+      PGBACKREST_REPO2_S3_KEY: ${SILO_PGBACKREST_ACCESS_KEY:?SILO_PGBACKREST_ACCESS_KEY is required}
+      PGBACKREST_REPO2_S3_KEY_SECRET: ${SILO_PGBACKREST_SECRET_KEY:?SILO_PGBACKREST_SECRET_KEY is required}
     volumes:
       - pg2-data:/var/lib/postgresql/18/docker
       - ./config/patroni/patroni.yml:/etc/patroni/patroni.yml:ro
       - pgbackrest-repo:/var/lib/pgbackrest
       - ./config/pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ./config/silo/certs/CAs:/etc/pgbackrest/certs:ro
     mem_limit: 640m
     restart: unless-stopped
 
@@ -126,11 +132,14 @@ services:
       PATRONI_REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD is required}
       PATRONI_RESTAPI_USERNAME: patroni
       PATRONI_RESTAPI_PASSWORD: ${PATRONI_REST_PASSWORD:?PATRONI_REST_PASSWORD is required}
+      PGBACKREST_REPO2_S3_KEY: ${SILO_PGBACKREST_ACCESS_KEY:?SILO_PGBACKREST_ACCESS_KEY is required}
+      PGBACKREST_REPO2_S3_KEY_SECRET: ${SILO_PGBACKREST_SECRET_KEY:?SILO_PGBACKREST_SECRET_KEY is required}
     volumes:
       - pg3-data:/var/lib/postgresql/18/docker
       - ./config/patroni/patroni.yml:/etc/patroni/patroni.yml:ro
       - pgbackrest-repo:/var/lib/pgbackrest
       - ./config/pgbackrest/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - ./config/silo/certs/CAs:/etc/pgbackrest/certs:ro
     mem_limit: 640m
     restart: unless-stopped
 
