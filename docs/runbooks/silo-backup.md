@@ -1,0 +1,196 @@
+# Silo Remote Backup Runbook
+
+**Environment:** Local Docker lab
+**Database:** PostgreSQL 18
+**Cluster:** `pg18-ha`
+**Backup tool:** pgBackRest 2.60.1
+**Object storage:** Silo (S3-compatible)
+**Repository:** pgBackRest repo2
+
+## 1. Scope and architecture
+
+This runbook documents the integration of Silo with the three-node Patroni PostgreSQL cluster.
+
+The configuration uses two pgBackRest repositories:
+
+| Repository | Purpose | Storage |
+|---|---|---|
+| repo1 | Local backup repository | Docker named volume |
+| repo2 | Silo object storage | S3-compatible bucket |
+
+PostgreSQL WAL archiving is configured to archive WAL to both repositories.
+
+The local Silo deployment is a single-node instance intended for integration testing. It is not a production distributed Silo deployment and does not provide protection against loss of the Docker host.
+
+## 2. Silo deployment and security
+
+Silo is deployed using:
+
+`docker-compose.silo.yml`
+
+The service uses the Silo container image and exposes its S3 API internally on port 9000.
+
+The deployment uses:
+
+- A dedicated Silo bucket named `pgbackrest`.
+- A dedicated pgBackRest S3 user.
+- A restricted bucket-access policy.
+- TLS certificates signed by a locally generated lab CA.
+- A trusted CA certificate mounted into the Patroni containers.
+- Credentials supplied through the local `.env` file.
+
+The `.env` file and private signing keys must never be committed to Git.
+
+The Silo endpoint used by pgBackRest is:
+
+`https://silo:9000`
+
+The endpoint is reachable through the shared Docker network.
+
+## 3. pgBackRest configuration
+
+The configuration is stored at:
+
+`config/pgbackrest/pgbackrest.conf`
+
+The Silo repository uses the following settings:
+
+```ini
+repo2-type=s3
+repo2-path=/
+repo2-s3-bucket=pgbackrest
+repo2-s3-endpoint=silo:9000
+repo2-s3-region=us-east-1
+repo2-s3-uri-style=path
+repo2-storage-verify-tls=y
+repo2-storage-ca-file=/etc/pgbackrest/certs/lab-root-ca.crt
+repo2-retention-full=2
+repo2-retention-diff=4
+
+```
+
+## 4. Backup and WAL validation
+
+The initial Silo integration was validated using the original `pg18-ha` stanza.
+
+A full, differential, and incremental backup were successfully created in repo2 on 15 December 2026.
+
+A WAL archive check confirmed successful archiving to both repositories.
+
+### WAL conflict and recovery of archiving
+
+On 17 December, the original stanza encountered a WAL checksum conflict involving segment:
+
+`000000460000000000000066`
+
+The archived copies in repo1 and repo2 were identical to each other but differed from the current leader's local WAL copy. This prevented further archiving through the original stanza.
+
+A separate stanza, `pg18-ha-pitr`, was created in both repositories. Patroni's dynamic configuration was updated to use:
+
+`pgbackrest --stanza=pg18-ha-pitr archive-push %p`
+
+After a Patroni reload, PostgreSQL confirmed the new archive command.
+
+The following validation succeeded:
+
+- Repo1 configuration check.
+- Repo2 configuration check.
+- WAL segment `00000047000000000000006E` archived successfully to repo1.
+- The same WAL segment archived successfully to Silo repo2.
+
+## 5. Fresh full backup to Silo
+
+A fresh full backup was successfully completed on 17 December 2026.
+
+| Property | Result |
+|---|---|
+| Stanza | `pg18-ha-pitr` |
+| Repository | repo2 (Silo) |
+| Backup label | `20261217-160947F` |
+| Backup type | Full |
+| Database size | 22.9 MB |
+| Files | 983 |
+| WAL start | `000000470000000000000070` |
+| WAL stop | `000000470000000000000071` |
+| Result | Completed successfully |
+
+The subsequent retention expiry command also completed successfully.
+
+## 6. Point-in-time recovery (PITR) test
+
+### Objective
+
+Demonstrate recovery of a deliberately dropped table from the Silo backup and archived WAL, without modifying the live Patroni data directory.
+
+### Test procedure
+
+1. A synthetic table named `public.pitr_recovery_test` was created in the `postgres` database.
+2. A full backup was created in Silo using `pg18-ha-pitr`.
+3. A marker row was inserted after the backup:
+
+   `PITR-DEC17-RECOVERY-PROOF`
+
+4. The recovery target was recorded:
+
+   `2026-12-17 16:15:22.764758+00`
+
+5. The test table was deliberately dropped from the live database.
+6. The Silo backup was restored into an isolated directory:
+
+   `/tmp/pitr-restore-20261217`
+
+7. PostgreSQL 18.7 was started separately using port `5544` and a dedicated Unix socket directory.
+8. The recovered table and its rows were queried successfully.
+9. The temporary PostgreSQL instance was stopped.
+
+### Recovery evidence
+
+| Check | Result |
+|---|---|
+| Restore source | Silo repo2 |
+| Backup label | `20261217-160947F` |
+| Recovery target | `2026-12-17 16:15:22.764758+00` |
+| Isolated restore | Successful |
+| Recovered table | `pitr_recovery_test` |
+| Original rows recovered | 3 |
+| Post-backup marker recovered | Yes |
+| Live Patroni data directory modified by restore | No |
+| Temporary recovery instance stopped | Yes |
+
+The recovered marker row had timestamp:
+
+`2026-12-17 16:15:16.449353+00`
+
+This is before the requested recovery target. Its presence proves that archived WAL replay recovered a transaction committed after the full backup.
+
+### Recovered rows
+
+| ID | Test data |
+|---:|---|
+| 1 | PITR recovery record alpha |
+| 2 | PITR recovery record bravo |
+| 3 | PITR recovery record charlie |
+| 99 | PITR-DEC17-RECOVERY-PROOF |
+
+**Result: PITR demonstrated successfully from Silo.**
+
+## 7. Operational notes and limitations
+
+- The local Silo deployment is a single-node integration environment, not a distributed production deployment.
+- The original `pg18-ha` stanza contains historical backups. The new `pg18-ha-pitr` stanza was introduced to establish a clean archive namespace after the WAL checksum conflict.
+- The active PostgreSQL archive command was changed to use `pg18-ha-pitr`.
+- At the time of validation, pg-node-3 reported a pending restart for `archive_mode`; its post-restart configuration has not yet been validated.
+- The original stanza's archive history should be retained as evidence; do not manually delete conflicting WAL objects.
+- A successful PITR test does not by itself prove a complete three-node cluster rebuild.
+- Failover followed by successful Silo archiving must still be verified.
+- Distributed Silo node-failure testing requires separate compute resources.
+
+## 8. Remaining acceptance tests
+
+- [ ] Verify WAL archiving to Silo after a Patroni leader failover.
+- [ ] Verify backups after failover.
+- [ ] Test Silo node failure during backup using a distributed Silo environment.
+- [ ] Test Consul server failure and record cluster behaviour.
+- [ ] Rebuild PostgreSQL from Silo onto a clean, separate environment.
+- [ ] Record measured failover and recovery times.
+```
