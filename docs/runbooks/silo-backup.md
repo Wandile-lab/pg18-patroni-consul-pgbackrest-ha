@@ -246,3 +246,21 @@ On the new leader (`pg-node-3`), ran:
 Result: completed successfully in 10.475 seconds. Both repo1 and repo2 configurations passed, and WAL segment `00000048000000000000007E` was successfully archived to both repositories.
 
 This confirms that pgBackRest configuration and WAL archiving remained operational after the leadership change.
+
+### Consul single-server failure and recovery drill
+
+Baseline: all three Consul servers were healthy. Consul-3 was Raft leader; Consul-1 and Consul-2 were voting followers. PostgreSQL had pg-node-1 as leader and two streaming replicas with zero lag.
+
+Stopped the Consul-1 server container.
+
+During the outage:
+- Consul-3 retained Raft leadership.
+- Consul-2 remained a voting follower.
+- The two remaining servers retained quorum.
+- All three Consul client agents remained alive.
+- PostgreSQL retained pg-node-1 as leader; both replicas continued streaming with zero lag.
+- No PostgreSQL failover occurred.
+
+Recovery: restarted Consul-1. It rejoined as a voting follower. All three servers and all three clients reported alive. Raft commit indexes converged at 30411, with both followers zero commits behind the leader.
+
+Result: one Consul server failure and recovery completed successfully without disrupting PostgreSQL availability.
