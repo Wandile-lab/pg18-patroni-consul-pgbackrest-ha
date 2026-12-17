@@ -236,3 +236,13 @@ after the Patroni leadership change.
 
 The unexpected promotion of pg-node-3 instead of the requested
 pg-node-2 remains unexplained and requires investigation.
+
+### Post-failover pgBackRest check
+
+On the new leader (`pg-node-3`), ran:
+
+`pgbackrest --stanza=pg18-ha-pitr check`
+
+Result: completed successfully in 10.475 seconds. Both repo1 and repo2 configurations passed, and WAL segment `00000048000000000000007E` was successfully archived to both repositories.
+
+This confirms that pgBackRest configuration and WAL archiving remained operational after the leadership change.
