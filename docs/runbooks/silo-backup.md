@@ -264,3 +264,88 @@ During the outage:
 Recovery: restarted Consul-1. It rejoined as a voting follower. All three servers and all three clients reported alive. Raft commit indexes converged at 30411, with both followers zero commits behind the leader.
 
 Result: one Consul server failure and recovery completed successfully without disrupting PostgreSQL availability.
+
+## Clean PostgreSQL rebuild from Silo
+
+**Date:** 2026-12-17
+
+### Objective
+
+Validate that a fresh PostgreSQL environment can restore and start from a full backup stored in Silo, without using the existing Patroni data directories.
+
+### Restore source
+
+- Stanza: `pg18-ha-pitr`
+- Repository: `repo2` (Silo)
+- Backup set: `20261217-165247F`
+- Backup start: `2026-12-17 16:52:47 UTC`
+- Database size: 22.9 MB
+- Silo backup size: 3 MB
+
+### Isolated restore procedure
+
+A separate container, `silo-restore-test`, was created using the existing PostgreSQL 18.7 image.
+
+The container used:
+- A new, dedicated Docker volume: `silo-restore-data`.
+- The existing Silo TLS CA certificate and pgBackRest configuration, mounted read-only.
+- Silo credentials passed through environment variables.
+- The existing Consul network to reach Silo.
+- No Patroni configuration or existing PostgreSQL data volumes.
+
+The backup was restored explicitly from `repo2`:
+
+```bash
+pgbackrest --stanza=pg18-ha-pitr --repo=2 \
+  --set=20261217-165247F \
+  --pg1-path=/var/lib/postgresql/18/docker restore
+```
+
+### Restore completed successfully:
+- 982 files restored.
+- Restore size: 22.9 MB.
+- pgBackRest reported: restore command end: completed successfully.
+
+### PostgreSQL startup and validation
+The restored PostgreSQL 18.7 instance started independently using pg_ctl on port 5545.
+
+Archiving was disabled for this isolated test instance to prevent it from writing test WAL into the shared backup repositories.
+
+The following query confirmed that PostgreSQL had completed recovery:
+
+```
+SELECT version(), pg_is_in_recovery(), pg_postmaster_start_time();
+```
+
+Result:
+- PostgreSQL 18.7.
+- pg_is_in_recovery() = false.
+- Server started successfully at 2026-12-17 17:46:30 UTC.
+
+### Restored application data
+
+The restored public schema contained:
+
+| Table | Restored rows |
+| --- | --- |
+| ha_test | 1 |
+| silo_archive_probe | 2 |
+
+The restored `silo_archive_probe` records were:
+
+| ID | Created at (UTC) |
+| --- | --- |
+| 1 | 2026-12-17 16:45:16.273392 |
+| 34 | 2026-12-17 16:51:10.114303 |
+
+Both records predate the selected full backup.
+
+### Outcome
+PASS — clean PostgreSQL database rebuild from Silo demonstrated.
+
+A fresh, isolated PostgreSQL environment restored the selected full backup, started successfully, completed recovery, and exposed the expected application tables and records.
+
+The existing Patroni cluster and its data volumes were not used as the restore target or modified by this test.
+
+### Scope limitation
+This test demonstrates a standalone PostgreSQL rebuild from Silo. It does not demonstrate rebuilding a complete three-node Patroni cluster on fresh machines. That remains a separate infrastructure-recovery exercise.
