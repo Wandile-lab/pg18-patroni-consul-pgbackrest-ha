@@ -194,3 +194,45 @@ This is before the requested recovery target. Its presence proves that archived 
 - [ ] Rebuild PostgreSQL from Silo onto a clean, separate environment.
 - [ ] Record measured failover and recovery times.
 ```
+## 9. Post-failover backup validation
+
+On 17 December 2026, a planned Patroni switchover was initiated with
+pg-node-1 as the original leader and pg-node-2 as the requested candidate.
+
+The switchover command returned HTTP 503 with an unknown status.
+Subsequent cluster inspection confirmed that pg-node-3 had become
+the leader on timeline 72.
+
+Both pg-node-1 and pg-node-2 rejoined as streaming replicas with zero lag.
+
+### Post-failover WAL archiving
+
+A new test row was inserted into `public.silo_archive_probe` on pg-node-3.
+After a WAL switch, PostgreSQL confirmed successful archiving:
+
+- New leader: pg-node-3
+- Timeline: 72
+- Archived WAL: `000000480000000000000079`
+- Archive time: 2026-12-17 16:51:18
+- Failed archives reported by new leader: 0
+
+### Post-failover full backup
+
+A full backup was created from pg-node-3 directly into Silo repo2.
+
+| Property | Result |
+|---|---|
+| Backup label | `20261217-165247F` |
+| Backup type | Full |
+| Database size | 22.9 MB |
+| Files | 982 |
+| WAL start | `00000048000000000000007B` |
+| WAL stop | `00000048000000000000007C` |
+| Backup result | Successful |
+| Retention expiry | Successful |
+
+**Result:** WAL archiving and full backup creation were both verified
+after the Patroni leadership change.
+
+The unexpected promotion of pg-node-3 instead of the requested
+pg-node-2 remains unexplained and requires investigation.
