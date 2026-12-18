@@ -349,3 +349,80 @@ The existing Patroni cluster and its data volumes were not used as the restore t
 
 ### Scope limitation
 This test demonstrates a standalone PostgreSQL rebuild from Silo. It does not demonstrate rebuilding a complete three-node Patroni cluster on fresh machines. That remains a separate infrastructure-recovery exercise.
+
+## 10. Patroni planned switchover and automatic failover drill
+
+**Date:** 2026-12-18
+
+### Planned leadership transfer
+
+A Patroni switchover was initiated while `pg-node-1` was the current leader.
+
+The CLI returned `503, Switchover status unknown`. However, subsequent cluster inspection confirmed that leadership had transferred to `pg-node-2`, and the cluster subsequently converged on timeline 97:
+
+| Member | Role | State | Timeline |
+|---|---|---|---|
+| pg-node-1 | Replica | streaming | 97 |
+| pg-node-2 | Leader | running | 97 |
+| pg-node-3 | Replica | streaming | 97 |
+
+Both replicas reported zero replication lag.
+
+### Post-switchover backup validation
+
+The pgBackRest check was run on the new leader, `patroni-2`.
+
+Result: PASS.
+
+- Both local repository (`repo1`) and Silo (`repo2`) configuration checks succeeded.
+- WAL segment `0000006100000000000000A8` was successfully archived to both repositories.
+- The check completed successfully.
+
+This verified backup and WAL archiving functionality after the leadership transfer.
+
+### Automatic failover drill
+
+The current leader, `patroni-2`, was stopped to simulate an unexpected leader failure.
+
+Patroni automatically promoted `pg-node-1` to leader on timeline 98. `pg-node-3` remained available as a streaming replica with zero reported lag.
+
+The observed cluster state was:
+
+| Member | Role | State | Timeline |
+|---|---|---|---|
+| pg-node-1 | Leader | running | 98 |
+| pg-node-3 | Replica | streaming | 98 |
+| pg-node-2 | Unavailable | stopped | — |
+
+**Result: PASS — automatic leader failover demonstrated.**
+
+### Former leader recovery observation
+
+After `patroni-2` was restarted, `pg-node-2` did not promptly return to a healthy Patroni replica state.
+
+Observed behaviour:
+
+- Patroni repeatedly reported `Still starting up as a standby`.
+- PostgreSQL rejected local connections with `Consistent recovery state has not been yet reached`.
+- Patroni continued to report the member as `starting`, with unknown receive and replay LSNs.
+- A query against the new leader's `pg_stat_replication` showed a replication connection for `pg-node-2` in `streaming` state, but direct PostgreSQL connection attempts to node 2 still failed.
+
+The conflicting observations do not establish that node 2 completed recovery or became a healthy replica.
+
+**Result: INCOMPLETE — former leader recovery requires further investigation.**
+
+No reinitialisation or destructive recovery operation was performed as part of this drill.
+
+### Drill outcome and limitations
+
+- Planned leadership transfer: demonstrated.
+- Post-switchover pgBackRest check: passed.
+- WAL archiving to Silo after switchover: passed.
+- Automatic failover after leader container stop: demonstrated.
+- Remaining replica availability during failover: demonstrated through `pg-node-3`.
+- Former leader recovery: unresolved.
+- Failover detection and recovery duration: not formally measured.
+- Silo node failure during an active backup: not tested.
+- Full three-node Patroni rebuild on fresh infrastructure: not tested.
+
+The automatic failover test demonstrates that the cluster can promote another node and retain a streaming replica when its leader container is stopped. It does not establish that all three members can reliably recover and rejoin after a failure.
